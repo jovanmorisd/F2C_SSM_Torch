@@ -1,0 +1,9 @@
+dataset: beauty
+
+data:
+  raw_file: reviews_Beauty_5.json.gz
+  format: amazon
+  k_core: 5
+  max_len: 50                    # SIGMA / TiM4Rec setting for Amazon data
+  # Published 5-core statistics (Mamba4Rec, TiM4Rec, MARS); preprocessing checks against these.
+  expected: {users: 22363, items: 12101, interactions: 198502}

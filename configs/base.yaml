@@ -1,0 +1,59 @@
+# Shared defaults. Dataset files (configs/<dataset>.yaml) override these.
+# Values marked "Mamba4Rec" are from chengkai-liu/Mamba4Rec config.yaml (read 20 Oct 2026).
+
+seed: 2026
+
+data:
+  root: data
+  split: loo                     # loo | temporal
+  temporal_quantiles: [0.8, 0.9] # temporal split: validation and test cut-offs (share of interactions)
+  max_len: 50
+  train_crop: last               # last | random  (which window of a long history to train on)
+  mask_history: false            # set true to mask a user's past items at evaluation (RecBole-style); verify in Phase 1
+  limit_users: null              # use only the first N users (quick smoke tests); null = all
+  probe_users: 0                 # Gate G2 pilot: hold out N random users from TRAINING and measure
+                                 # teacher vs student at every position of their sequences (0 = off)
+
+model:
+  name: mamba4rec                # mamba4rec | f2c | fdist | sasrec | gru4rec
+  d_model: 64                    # Mamba4Rec
+  n_layers: 1                    # Mamba4Rec
+  d_state: 32                    # Mamba4Rec
+  d_conv: 4                      # Mamba4Rec
+  expand: 2                      # Mamba4Rec
+  dropout: 0.2                   # not in the Mamba4Rec config; tuned later
+  backend: auto                  # auto | cuda | torch  (auto = mamba-ssm kernels if available)
+  f2c:                           # used only when name: f2c   (report §5.5; all values [Proposed], to tune)
+    share_backward: true         # backward reading reuses the forward Mamba weights (ablation T2: false)
+    fusion: gate                 # gate | sum | mlp            (ablation T7)
+    teacher_ce: 1.0              # weight of the teacher's own cross-entropy
+    kd_weight: 1.0               # λ, weight of the distillation KL (T4: 0.1, 0.5, 1, 2)
+    temperature: 1.0             # τ (T4: 1, 2, 4)
+    student_ce: 0.0              # μ, student's own cross-entropy (PSD uses 0; ablation T3: 1)
+    kd_type: kl                  # kl (match score distributions) | cosine (match summaries; loss-form ablation)
+    gate_percentile: null        # PSD per-batch gate, e.g. 0.9 (ablation T6); null = off
+    teacher_future: real         # real | other_user (control T9: teacher reads another user's future)
+  label_smoothing: 0.0           # mamba4rec only: control T8 (CE with label smoothing, no teacher)
+  fdist:                         # used only when name: fdist  (FDistRec objective, experiment M4)
+    horizon: 3                   # W future states (not reported by FDistRec) [Proposed]
+    align_weight: 0.03           # α (FDistRec)
+    decay: 0.01                  # λ in e^(-λ(k-1)) (FDistRec)
+  sasrec: {n_layers: 2, n_heads: 2}   # RecBole defaults
+  gru4rec: {hidden: 128}              # RecBole default hidden size
+
+train:
+  batch_size: 256                # users per batch. Mamba4Rec uses 2048, but RecBole predicts only the
+                                 # last position; we predict every position, so the score table is
+                                 # max_len times larger (2048 x 200 x 3417 floats = 5.6 GB on ML-1M).
+  lr: 0.001                      # Mamba4Rec
+  weight_decay: 0.0
+  epochs: 300                    # Mamba4Rec
+  patience: 10                   # Mamba4Rec stopping_step
+  num_workers: 0
+  device: auto                   # auto | cpu | cuda | cuda:1
+  max_hours: null                # stop and save after this many hours; continue with --resume
+
+eval:
+  ks: [5, 10, 20]
+  select_metric: NDCG@10         # early stopping and model selection
+  batch_size: 1024

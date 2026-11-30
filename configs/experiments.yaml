@@ -1,0 +1,29 @@
+# Experiment suites for scripts/run_experiments.py.
+# Each arm is a list of config overrides applied on top of configs/base.yaml + configs/<dataset>.yaml.
+
+suites:
+  main:                                    # M1-M3 + baselines + FDistRec arm
+    baseline: mamba4rec                    # arm every other arm is tested against
+    seeds: [2026, 2027, 2028]
+    arms:
+      mamba4rec: [model.name=mamba4rec]
+      f2c: [model.name=f2c]
+      t9_other_user_future: [model.name=f2c, model.f2c.teacher_future=other_user]
+      t8_label_smoothing: [model.name=mamba4rec, model.label_smoothing=0.1]
+      fdist: [model.name=fdist]
+      sasrec: [model.name=sasrec]
+      gru4rec: [model.name=gru4rec]
+      t10_compute_matched: [model.name=mamba4rec, train.patience=20]   # does longer training close F2C's gap?
+
+  ablations:                               # T2-T7, run after main
+    baseline: f2c
+    seeds: [2026, 2027, 2028]
+    arms:
+      f2c: [model.name=f2c]
+      t2_separate_backward: [model.name=f2c, model.f2c.share_backward=false]
+      t3_student_ce: [model.name=f2c, model.f2c.student_ce=1.0]
+      t4_tau2: [model.name=f2c, model.f2c.temperature=2.0]
+      t4_kd0.5: [model.name=f2c, model.f2c.kd_weight=0.5]
+      t6_gate: [model.name=f2c, model.f2c.gate_percentile=0.9]
+      t7_sum_fusion: [model.name=f2c, model.f2c.fusion=sum]
+      kd_cosine: [model.name=f2c, model.f2c.kd_type=cosine]

@@ -1,0 +1,12 @@
+dataset: ml-1m
+
+data:
+  raw_file: ml-1m.zip
+  format: ml1m
+  k_core: 5
+  max_len: 200                   # Mamba4Rec MAX_ITEM_LIST_LENGTH for ML-1M
+  # Published 5-core statistics; preprocessing checks against these.
+  expected: {users: 6040, items: 3416, interactions: 999611}
+
+train:
+  batch_size: 128                # 256 peaks at 3.9 GB on the 4 GB RTX 3050 laptop GPU; 128 uses 2.0 GB

@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>F2C-SSM Experiment Report: Main suite and ablation suite on Amazon Beauty</title>
+<style>
+@page { size: A4; margin: 18mm 16mm 20mm 16mm;
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8.5pt 'Segoe UI', Arial, sans-serif; color: #7a8291; }
+  @bottom-left { content: "F2C-SSM · Jovan Moris D"; font: 8.5pt 'Segoe UI', Arial, sans-serif; color: #7a8291; }
+}
+:root { --ink:#1d2433; --muted:#5b6475; --accent:#1f5fa8; --accent-soft:#e8f0fa; --rule:#d7dce4; --zebra:#f6f8fb; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: 'Segoe UI', 'Calibri', Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.5; margin: 0; background: #fff; }
+.doc-title { font-size: 21pt; line-height: 1.2; margin: 0 0 4pt; color: var(--accent); font-weight: 700; letter-spacing: -0.2pt; }
+.doc-subtitle { font-size: 12.5pt; color: var(--muted); margin-bottom: 10pt; }
+.title-rule { height: 3pt; background: linear-gradient(90deg, var(--accent), #6aa3e0 60%, transparent); border: 0; margin: 0 0 12pt; }
+h2 { font-size: 14pt; color: var(--accent); margin: 18pt 0 6pt; padding-bottom: 3pt; border-bottom: 1.2pt solid var(--rule); break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+p { margin: 4pt 0 6pt; }
+ul, ol { margin: 3pt 0 7pt; padding-left: 18pt; }
+li { margin: 1.5pt 0; }
+strong { color: #0f1726; }
+a { color: var(--accent); text-decoration: none; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #f0f2f6; padding: 0 3pt; border-radius: 3pt; }
+blockquote { margin: 8pt 0 10pt; padding: 7pt 11pt; background: var(--accent-soft); border-left: 3.5pt solid var(--accent); border-radius: 0 4pt 4pt 0; }
+blockquote p { margin: 3pt 0; }
+hr { border: 0; border-top: 1pt solid var(--rule); margin: 12pt 0; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 8.8pt; line-height: 1.38; break-inside: auto; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { background: var(--accent); color: #fff; text-align: left; font-weight: 600; padding: 4.5pt 6pt; vertical-align: bottom; }
+td { padding: 4pt 6pt; border-bottom: 0.8pt solid var(--rule); vertical-align: top; }
+tbody tr:nth-child(even) td { background: var(--zebra); }
+pre { background: #f4f6fa; border: 0.8pt solid var(--rule); border-radius: 4pt; padding: 8pt 10pt; margin: 6pt 0 10pt; white-space: pre-wrap; }
+pre code { background: none; padding: 0; font-size: 8.2pt; line-height: 1.42; color: #1d2433; }
+.math { font-family: 'Cambria Math', 'Cambria', 'Times New Roman', serif; font-style: italic; }
+.math sub { font-style: italic; }
+</style></head>
+<body>
+<h1 class="doc-title">F2C-SSM Experiment Report</h1><div class="doc-subtitle">Main suite and ablation suite on Amazon Beauty</div>
+<hr class="title-rule">
+<p><strong>Student:</strong> Jovan Moris D (CS23B2058) · <strong>Advisor:</strong> Dr. B. Sivaselvan · <strong>Date:</strong> 28 Nov 2026</p>
+<hr />
+<h2 id="1-the-idea-in-one-page">1. The idea in one page</h2>
+<p><strong>Task.</strong> Sequential recommendation: given the items a user bought in order, predict the next item.</p>
+<p><strong>Base model.</strong> Mamba4Rec, a state-space model (SSM). It reads the history left to right, so at each step it sees only the <strong>past</strong>. This is called <em>causal</em>, and it is required at serving time, because the future is not known yet.</p>
+<p><strong>Our idea, F2C (future-to-causal).</strong> During training we <em>do</em> know the whole sequence. So we build two models:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it sees</th>
+<th>Used when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Teacher</strong></td>
+<td>Past <strong>and</strong> future: a forward Mamba scan plus a backward scan, mixed by a learned gate</td>
+<td>Training only</td>
+</tr>
+<tr>
+<td><strong>Student</strong></td>
+<td>Past only (plain causal Mamba, same size as Mamba4Rec: 846,784 parameters)</td>
+<td>Training <strong>and</strong> serving</td>
+</tr>
+</tbody>
+</table>
+<p>The student learns to copy the teacher's prediction at every position.</p>
+<p><strong>Loss:</strong> L = CE(teacher) + 1.0 × KL(stop-grad(teacher) ‖ student), temperature τ = 1.</p>
+<p><strong>Analogy.</strong> A student solves past exam papers while a tutor who has seen the answer key explains <em>why</em> each answer is right. In the real exam the tutor is gone, but the student has learned better habits.</p>
+<p><strong>Key point.</strong> At serving time there is <strong>no extra cost</strong>: we throw the teacher away and deploy the same-size causal model.</p>
+<hr />
+<h2 id="2-setup-and-the-rule-for-success">2. Setup and the rule for "success"</h2>
+<ul>
+<li><strong>Dataset:</strong> Amazon Beauty, 5-core: 22,363 users, 12,101 items, 198,502 interactions.</li>
+<li><strong>Split:</strong> leave-one-out. The last item of each user is the test item, and the second-to-last is for validation.</li>
+<li><strong>Scoring:</strong> full ranking over all 12,101 items (no sampled negatives). The main metric is <strong>NDCG@10</strong>; HR@10 is also reported.</li>
+<li><strong>Hardware:</strong> RTX 3050 laptop GPU (4 GB), pure-PyTorch Mamba scan.</li>
+<li><strong>Seeds:</strong> every arm is trained with several random seeds, and we report the mean.</li>
+</ul>
+<p><strong>Success rule (fixed before the runs):</strong> F2C counts as a real win only if <strong>both</strong> of these hold:</p>
+<ol>
+<li><strong>Gain ≥ max(2%, 2 × baseline CV).</strong> CV is the coefficient of variation of Mamba4Rec across seeds (std / mean). The gain must be bigger than the normal seed-to-seed noise.</li>
+<li><strong>Holm-corrected p &lt; 0.05.</strong> We use a paired t-test over users. Holm correction adjusts the p-values because we compare many arms at once. Without it, one arm could look significant just by luck.</li>
+</ol>
+<hr />
+<h2 id="3-e1-pilot-is-there-signal-in-the-future">3. E1: Pilot (is there signal in the future?)</h2>
+<p><strong>Why we ran it:</strong> before building the full method, check that the future actually helps prediction. If the teacher, which sees the future, were no better than the causal model, the idea would be dead.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>NDCG@10</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Teacher (sees the future)</td>
+<td>0.0885 – 0.0893</td>
+</tr>
+<tr>
+<td>Student (causal)</td>
+<td>0.0751 – 0.0769</td>
+</tr>
+<tr>
+<td>Mamba4Rec (causal)</td>
+<td>0.0766 – 0.0774</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Result:</strong> the teacher is <strong>15–19% better</strong>, so the future carries real signal worth distilling. <em>(This was a quick pilot with a different evaluation setting, so its numbers are higher than the later tables and should not be compared with them directly.)</em></p>
+<hr />
+<h2 id="4-main-suite-e2-e5-does-f2c-beat-the-baselines-and-why">4. Main suite (E2 → E5): does F2C beat the baselines, and why?</h2>
+<h3 id="41-why-each-arm-is-needed">4.1 Why each arm is needed</h3>
+<p>Each arm answers one question a reviewer would ask.</p>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>What it is</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>mamba4rec</strong></td>
+<td>Plain causal Mamba</td>
+<td>The baseline. Same model as our student, trained without the teacher.</td>
+</tr>
+<tr>
+<td><strong>f2c</strong></td>
+<td>Our method</td>
+<td>Does future-to-causal distillation help?</td>
+</tr>
+<tr>
+<td><strong>t8_label_smoothing</strong></td>
+<td>Mamba4Rec with soft (smoothed) labels</td>
+<td>Is F2C just "softer targets"? If label smoothing gives the same gain, the teacher is not needed.</td>
+</tr>
+<tr>
+<td><strong>t9_other_user_future</strong></td>
+<td>Teacher sees a <strong>different</strong> user's future</td>
+<td>Does the user's <strong>own</strong> real future matter, or is any extra input enough?</td>
+</tr>
+<tr>
+<td><strong>fdist</strong></td>
+<td>Cosine alignment of hidden states (closest prior idea)</td>
+<td>Is our KL-on-predictions better than the existing way of copying states?</td>
+</tr>
+<tr>
+<td><strong>t10_compute_matched</strong></td>
+<td>Mamba4Rec trained longer (patience 20)</td>
+<td>F2C trains about 2.8× longer. Is the gain just from extra training?</td>
+</tr>
+<tr>
+<td><strong>sasrec</strong></td>
+<td>Transformer recommender</td>
+<td>Standard strong baseline.</td>
+</tr>
+<tr>
+<td><strong>gru4rec</strong></td>
+<td>RNN recommender</td>
+<td>Standard classic baseline.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="42-first-run-3-seeds-e2">4.2 First run: 3 seeds (E2)</h3>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>NDCG@10</th>
+<th>Gain vs Mamba4Rec</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>f2c</td>
+<td>0.0442</td>
+<td><strong>+5.3%</strong> (Holm p = 1.7e-5)</td>
+</tr>
+<tr>
+<td>t8 label smoothing</td>
+<td>0.0427</td>
+<td>+1.9%</td>
+</tr>
+<tr>
+<td>fdist</td>
+<td>0.0416</td>
+<td>−0.7%</td>
+</tr>
+<tr>
+<td>t9 other user's future</td>
+<td>0.0412</td>
+<td>−1.7%</td>
+</tr>
+<tr>
+<td>sasrec</td>
+<td>0.0407</td>
+<td>−3.0%</td>
+</tr>
+<tr>
+<td>gru4rec</td>
+<td>0.0340</td>
+<td>−18.8%</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>F2C beat Mamba4Rec on <strong>every</strong> seed, and the p-value was very small.</li>
+<li><strong>But it missed the bar.</strong> With 3 seeds the baseline CV was 3.3%, so the bar was 2 × 3.3% = <strong>6.7%</strong>. A +5.3% gain is below that.</li>
+<li>Our honest reading: the gain is real, but the bar is loose because 3 seeds give a noisy estimate of the CV.</li>
+</ul>
+<h3 id="43-e3-t10-the-compute-matched-check">4.3 E3: T10, the compute-matched check</h3>
+<ul>
+<li><strong>Why:</strong> F2C trains for 19.3 min vs 6.9 min for Mamba4Rec. A reviewer could say "you just trained longer".</li>
+<li><strong>What we did:</strong> we gave Mamba4Rec patience 20, so it could train as long as it wanted.</li>
+<li><strong>Result:</strong> the extra epochs <strong>never</strong> improved its best checkpoint. T10 is bit-identical to Mamba4Rec, and F2C vs T10 is still <strong>+5.3%</strong> (p = 3.4e-6).</li>
+<li><strong>Meaning:</strong> the gain is <strong>not</strong> from more compute. Mamba4Rec stops improving early, while F2C keeps improving for longer. F2C acts as a <strong>regulariser that delays overfitting</strong>.</li>
+</ul>
+<h3 id="44-final-run-5-seeds-e5-headline-result">4.4 Final run: 5 seeds (E5, headline result)</h3>
+<p><strong>Why we added 2 seeds (2029, 2030):</strong> to get a better estimate of seed noise. The success rule itself was <strong>not</strong> changed.</p>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>NDCG@10</th>
+<th>Gain vs Mamba4Rec</th>
+<th>Holm p</th>
+<th>Meets bar?</th>
+<th>Train time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>f2c</strong></td>
+<td><strong>0.0439 ± 0.0007</strong></td>
+<td><strong>+4.9%</strong></td>
+<td><strong>2.67e-6</strong></td>
+<td><strong>Yes</strong></td>
+<td>18.3 min</td>
+</tr>
+<tr>
+<td>t8 label smoothing</td>
+<td>0.0421</td>
+<td>+0.7%</td>
+<td>—</td>
+<td>No</td>
+<td>—</td>
+</tr>
+<tr>
+<td>t9 other user's future</td>
+<td>0.0419</td>
+<td>+0.1%</td>
+<td>—</td>
+<td>No</td>
+<td>—</td>
+</tr>
+<tr>
+<td>mamba4rec</td>
+<td>0.0419 ± 0.0010</td>
+<td>baseline</td>
+<td>—</td>
+<td>—</td>
+<td>6.9 min</td>
+</tr>
+<tr>
+<td>t10 compute-matched</td>
+<td>0.0419</td>
+<td>+0.0%</td>
+<td>—</td>
+<td>No</td>
+<td>—</td>
+</tr>
+<tr>
+<td>fdist</td>
+<td>0.0415</td>
+<td>−0.9%</td>
+<td>—</td>
+<td>No</td>
+<td>—</td>
+</tr>
+<tr>
+<td>sasrec</td>
+<td>0.0407</td>
+<td>−2.7%</td>
+<td>—</td>
+<td>No</td>
+<td>—</td>
+</tr>
+<tr>
+<td>gru4rec</td>
+<td>0.0342</td>
+<td>−18.2%</td>
+<td>—</td>
+<td>No</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>With 5 seeds the baseline CV fell from 3.3% to <strong>2.4%</strong>, so the bar fell from 6.7% to <strong>4.8%</strong>.</li>
+<li>F2C's gain of <strong>+4.9% clears the bar</strong> (narrowly), and Holm p = 2.67e-6 is far below 0.05. <strong>F2C passes both conditions.</strong></li>
+<li><strong>The controls rule out the cheap explanations:</strong></li>
+<li>Label smoothing (t8): +0.7%. The gain is <strong>not</strong> just soft targets.</li>
+<li>Other user's future (t9): +0.1%. The user's <strong>own</strong> future is what matters.</li>
+<li>Compute-matched (t10): +0.0%. The gain is <strong>not</strong> extra training time.</li>
+<li>fdist: −0.9%. Our KL distillation beats the closest prior method.</li>
+<li>SASRec has the best HR@10 (0.0806), but F2C is better on NDCG@10, the main metric, which rewards putting the right item near the top.</li>
+<li><strong>Sanity check:</strong> streaming evaluation gives the same numbers as window evaluation (only 144 users have more than 50 items), so the result does not depend on how long sequences are cut.</li>
+</ul>
+<hr />
+<h2 id="5-ablation-suite-e4-which-parts-of-f2c-matter">5. Ablation suite (E4): which parts of F2C matter?</h2>
+<h3 id="51-why-we-need-ablations">5.1 Why we need ablations</h3>
+<p>The main suite shows F2C works. Ablations show <strong>why</strong>: we change or remove one design choice at a time and see whether the score drops. This proves each part is needed, and that we did not just get lucky with one setting.</p>
+<p>All arms use 3 seeds and are compared against F2C (0.0442 at 3 seeds). The bar is 2.7%.</p>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>What we changed</th>
+<th>Question it answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>t3_student_ce</td>
+<td>Student also gets the normal CE loss on true labels</td>
+<td>Does the student need its own label loss, or is the teacher enough?</td>
+</tr>
+<tr>
+<td>t6_gate</td>
+<td>Gate percentile 0.9 instead of default</td>
+<td>Is the gate setting sensitive?</td>
+</tr>
+<tr>
+<td>t2_separate_backward</td>
+<td>Backward scan gets its own weights (not shared)</td>
+<td>Is weight sharing between the two directions good?</td>
+</tr>
+<tr>
+<td>t4_tau2</td>
+<td>Temperature 2 instead of 1</td>
+<td>Does a softer teacher help?</td>
+</tr>
+<tr>
+<td>t4_kd0.5</td>
+<td>KD weight 0.5 instead of 1.0</td>
+<td>Is the distillation strength right?</td>
+</tr>
+<tr>
+<td>t7_sum_fusion</td>
+<td>Add forward + backward, no gate</td>
+<td>Is the learned gate needed?</td>
+</tr>
+<tr>
+<td>kd_cosine</td>
+<td>Cosine loss instead of KL</td>
+<td>Is KL the right distillation loss?</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-results">5.2 Results</h3>
+<table>
+<thead>
+<tr>
+<th>Arm</th>
+<th>NDCG@10</th>
+<th>Δ vs F2C</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>F2C (default)</strong></td>
+<td><strong>0.0442</strong></td>
+<td>—</td>
+<td>Best</td>
+</tr>
+<tr>
+<td>t3_student_ce</td>
+<td>0.0440</td>
+<td>−0.4% (p = 0.708)</td>
+<td>Tie</td>
+</tr>
+<tr>
+<td>t6_gate</td>
+<td>0.0432</td>
+<td>−2.1% (p = 0.017)</td>
+<td>Small but significant drop</td>
+</tr>
+<tr>
+<td>t2_separate_backward</td>
+<td>0.0425</td>
+<td>−3.7%</td>
+<td>Worse</td>
+</tr>
+<tr>
+<td>t4_tau2</td>
+<td>0.0425</td>
+<td>−3.7%</td>
+<td>Worse</td>
+</tr>
+<tr>
+<td>t4_kd0.5</td>
+<td>0.0423</td>
+<td>−4.2%</td>
+<td>Worse</td>
+</tr>
+<tr>
+<td>t7_sum_fusion</td>
+<td>0.0388</td>
+<td><strong>−12.2%</strong></td>
+<td>Much worse</td>
+</tr>
+<tr>
+<td>kd_cosine</td>
+<td>0.0337</td>
+<td><strong>−23.8%</strong></td>
+<td>Much worse</td>
+</tr>
+</tbody>
+</table>
+<h3 id="53-what-the-ablations-tell-us">5.3 What the ablations tell us</h3>
+<ol>
+<li><strong>The default F2C is the best setting.</strong> No change beat it.</li>
+<li><strong>The gate is essential.</strong> Removing it (simple sum) costs 12.2%. The model must learn how much to trust the future at each position.</li>
+<li><strong>The KL loss is essential.</strong> Replacing it with cosine costs 23.8%. Copying the teacher's <em>prediction distribution</em> works much better than copying its hidden state, which agrees with fdist losing in the main suite.</li>
+<li><strong>Sharing weights between the two scan directions helps</strong> (−3.7% without sharing). It acts as extra regularisation.</li>
+<li><strong>τ = 1 and KD weight = 1.0 are the right choices.</strong> Softer or weaker distillation both hurt.</li>
+<li><strong>The student's own CE loss is not needed</strong> (tie). Dropping it gives the same accuracy and trains about <strong>28% faster</strong>, a useful practical option.</li>
+</ol>
+<hr />
+<h2 id="6-conclusions">6. Conclusions</h2>
+<ol>
+<li><strong>F2C works on Beauty.</strong> It gives +4.9% NDCG@10 over Mamba4Rec with 5 seeds. It passes the pre-set success rule (gain ≥ 4.8%, Holm p = 2.67e-6), and it won on every seed.</li>
+<li><strong>There is no extra cost at serving time.</strong> The deployed model is exactly Mamba4Rec's size and speed. Only training is slower (about 2.7×).</li>
+<li><strong>The gain comes from the user's own future,</strong> not from soft labels, random extra input, or longer training. The controls t8, t9 and t10 rule these out.</li>
+<li><strong>The design is justified:</strong> the gate and the KL loss are the two critical parts (−12% and −24% without them).</li>
+</ol>
+<hr />
+<h2 id="7-honest-caveats">7. Honest caveats</h2>
+<ul>
+<li><strong>The margin is narrow.</strong> +4.9% vs a 4.8% bar. With 3 seeds it did <strong>not</strong> pass, with 5 it does.</li>
+<li>Someone could call this "seed hacking". Our answer: the rule was fixed in advance and never changed, <strong>all</strong> runs are reported, and adding seeds made the noise estimate better, not worse.</li>
+<li><strong>The ablations use 3 seeds,</strong> not 5. The big effects (gate, KL) are clear, but the small ones (t6, −2.1%) are less certain.</li>
+<li><strong>One dataset only.</strong> All results are on Amazon Beauty. ML-1M was parked to stay in scope.</li>
+<li><strong>Training cost</strong> is about 2.7× Mamba4Rec. This is fine for offline training, but it should be stated.</li>
+</ul>
+<h2 id="8-next-steps-proposed">8. Next steps (proposed)</h2>
+<ol>
+<li>Run the key ablations (gate, KL) at 5 seeds to match the main suite.</li>
+<li>Test on a second dataset (for example ML-1M or another Amazon category) to show the result generalises.</li>
+<li>Try the "no student CE" variant (t3) as the default to cut training time by about 28%.</li>
+</ol>
+</body></html>

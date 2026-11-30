@@ -1,0 +1,394 @@
+<title>Beauty Experiment Pipeline</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; the pipeline is a numbered rail of stages, each split into What runs / What happens / Why.
+   Colour carries meaning: teal = past / student / forward scan, amber = future / teacher / backward scan. */
+:root {
+  --bg: #f5f7f8;
+  --surface: #ffffff;
+  --ink: #18242b;
+  --muted: #56666f;
+  --line: #d9e1e5;
+  --past: #0f7f7a;
+  --past-soft: #d7efed;
+  --future: #b4690e;
+  --future-soft: #f7e6cf;
+  --target: #5b4bb7;
+  --target-soft: #e5e1f7;
+  --good: #2c7a3f;
+  --bad: #a93a32;
+  --code-bg: #eef2f4;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11181c; --surface: #172127; --ink: #e3eaed; --muted: #9aabb3; --line: #2a3840;
+    --past: #4fc4bc; --past-soft: #173a39; --future: #e8a24c; --future-soft: #3d2c14;
+    --target: #a99bf0; --target-soft: #2c2650; --good: #6cc684; --bad: #ec7d73; --code-bg: #1d2a31;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11181c; --surface: #172127; --ink: #e3eaed; --muted: #9aabb3; --line: #2a3840;
+  --past: #4fc4bc; --past-soft: #173a39; --future: #e8a24c; --future-soft: #3d2c14;
+  --target: #a99bf0; --target-soft: #2c2650; --good: #6cc684; --bad: #ec7d73; --code-bg: #1d2a31;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+}
+.wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 2.9rem); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.6rem; font-weight: 700; }
+h3 { font-size: 1.2rem; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--f-mono); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.1rem; color: var(--muted); }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
+code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; }
+section { display: flex; flex-direction: column; gap: 18px; }
+.past { color: var(--past); font-weight: 600; }
+.future { color: var(--future); font-weight: 600; }
+.tgt { color: var(--target); font-weight: 600; }
+
+/* hero facts */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.facts div { background: var(--surface); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.facts b { font-family: var(--f-display); font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+.facts span { font-size: 0.85rem; color: var(--muted); }
+
+/* overview strip */
+.strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.88rem; }
+.strip a { text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+.strip a:hover, .strip a:focus-visible { border-color: var(--past); outline: none; }
+.strip .arr { color: var(--muted); }
+
+/* stages */
+.stages { display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--line); margin-left: 15px; }
+.stage { position: relative; padding: 0 0 40px 34px; display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 20px; }
+.stage:last-child { padding-bottom: 0; }
+.num { position: absolute; left: -17px; top: -2px; width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--bg); font-family: var(--f-mono); font-weight: 600; font-size: 0.85rem; display: grid; place-items: center; }
+.stage-head { display: flex; flex-direction: column; gap: 2px; }
+.rows { display: grid; grid-template-columns: 112px 1fr; gap: 10px 18px; }
+.rows > dt { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+.rows > dd { margin: 0; min-width: 0; }
+.rows > dd.why { border-left: 3px solid var(--past); padding-left: 12px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; }
+.files code { font-size: 0.8rem; }
+pre { margin: 0; background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-family: var(--f-mono); font-size: 0.82rem; line-height: 1.55; }
+ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+
+/* sequence diagram */
+.seqbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.scroll { overflow-x: auto; }
+.seq { display: grid; grid-template-columns: 88px repeat(7, minmax(78px, 1fr)); gap: 6px; min-width: 660px; font-size: 0.8rem; }
+.seq .lab { font-family: var(--f-mono); font-size: 0.72rem; color: var(--muted); display: flex; align-items: center; }
+.cell { border-radius: 6px; padding: 7px 4px; text-align: center; border: 1px solid var(--line); line-height: 1.25; }
+.cell small { display: block; font-family: var(--f-mono); color: var(--muted); font-size: 0.68rem; }
+.c-past { background: var(--past-soft); border-color: var(--past); }
+.c-tgt { background: var(--target-soft); border-color: var(--target); }
+.c-fut { background: var(--future-soft); border-color: var(--future); }
+.c-off { opacity: 0.35; border-style: dashed; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.82rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; border: 1px solid; }
+
+/* tables */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--f-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+td.n { font-variant-numeric: tabular-nums; font-family: var(--f-mono); font-size: 0.82rem; white-space: nowrap; }
+tr.ours td { background: var(--past-soft); }
+.chip { display: inline-block; font-family: var(--f-mono); font-size: 0.76rem; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.chip.up { color: var(--good); }
+.chip.down { color: var(--bad); }
+.chip.flat { color: var(--muted); }
+
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.note.warn { border-left: 4px solid var(--future); }
+footer { font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; }
+
+@media (max-width: 560px) {
+  .rows { grid-template-columns: 1fr; gap: 4px; }
+  .rows > dt { padding-top: 10px; }
+  .stage { padding-left: 26px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .strip a { transition: border-color 0.15s; }
+}
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:18px">
+  <div class="eyebrow">F2C-SSM · Final-year project · Jovan Moris D (CS23B2058)</div>
+  <h1>What we ran on the Beauty dataset, and why</h1>
+  <p class="lede">The complete pipeline behind the first real F2C-SSM result: from a raw review file to a significance test. Each stage says which code runs, what it does, and why it has to be there.</p>
+  <div class="facts">
+    <div><b>22,363</b><span>users</span></div>
+    <div><b>12,101</b><span>items</span></div>
+    <div><b>198,502</b><span>interactions</span></div>
+    <div><b>7 × 3</b><span>arms × seeds = 21 runs</span></div>
+    <div><b>≈ 3.5 h</b><span>on the laptop RTX 3050</span></div>
+  </div>
+</header>
+
+<section aria-label="Pipeline overview">
+  <div class="eyebrow">The pipeline at a glance</div>
+  <nav class="strip">
+    <a href="#s1">1 Raw data</a><span class="arr">→</span>
+    <a href="#s2">2 Preprocess</a><span class="arr">→</span>
+    <a href="#s3">3 Split</a><span class="arr">→</span>
+    <a href="#s4">4 Batches</a><span class="arr">→</span>
+    <a href="#s5">5 Model</a><span class="arr">→</span>
+    <a href="#s6">6 Train</a><span class="arr">→</span>
+    <a href="#s7">7 Test</a><span class="arr">→</span>
+    <a href="#s8">8 Streaming</a><span class="arr">→</span>
+    <a href="#s9">9 Arms × seeds</a><span class="arr">→</span>
+    <a href="#s10">10 Analysis</a>
+  </nav>
+  <p>The whole thing is started by three commands:</p>
+  <pre>python scripts/preprocess.py     --dataset beauty                  # stages 1–2
+python scripts/run_experiments.py --dataset beauty --suite main --stream   # stages 3–9, 21 runs
+python scripts/analyze.py         --dataset beauty --suite main      # stage 10</pre>
+</section>
+
+<section>
+  <h2>The stages</h2>
+  <div class="stages">
+
+    <article class="stage" id="s1">
+      <div class="num">1</div>
+      <div class="stage-head"><div class="eyebrow">Input</div><h3>Raw data</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd>Nothing yet. The file <code>data/raw/reviews_Beauty_5.json.gz</code> is the Amazon Beauty review dump (McAuley et al.), already 5-core.</dd>
+        <dt>What's in it</dt><dd>One JSON line per review: who reviewed (<code>reviewerID</code>), which product (<code>asin</code>), and when (<code>unixReviewTime</code>). The review text and the star rating are ignored. A review counts as "the user interacted with this item".</dd>
+        <dd class="why" style="grid-column:2">Why Beauty: it is small enough to run 21 experiments on a 4 GB laptop GPU in one evening, and it is one of the datasets used by the Mamba4Rec and SASRec papers, so our numbers can be compared with theirs.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s2">
+      <div class="num">2</div>
+      <div class="stage-head"><div class="eyebrow">Phase A</div><h3>Preprocess into sequences</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>scripts/preprocess.py</code><code>f2c/preprocess.py</code></div></dd>
+        <dt>What happens</dt><dd><ul>
+          <li>Keep only <span class="mono">(user, item, time)</span>.</li>
+          <li>5-core filter: repeatedly drop users and items with fewer than 5 interactions.</li>
+          <li>Sort each user's interactions by time. The sort is stable, so same-day reviews keep their file order.</li>
+          <li>Re-number items 1…12,101. Id 0 is reserved for padding.</li>
+          <li>Save as <code>data/processed/beauty.npz</code> plus a stats file.</li>
+        </ul></dd>
+        <dt>Output</dt><dd>One time-ordered item sequence per user. Average length is about 8.9; only 144 users have more than 50 items.</dd>
+        <dd class="why" style="grid-column:2">Why: this is the standard protocol in the papers we compare against. Our counts match the published ones exactly (22,363 / 12,101 / 198,502), which is the first proof the data is right.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s3">
+      <div class="num">3</div>
+      <div class="stage-head"><div class="eyebrow">Phase A</div><h3>Leave-one-out split</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>f2c/data.py · split_loo</code></div></dd>
+        <dt>What happens</dt><dd>For every user: the <b>last</b> item is the test target, the <b>second-last</b> is the validation target, and everything before it is training data. When predicting the test item, the model may read the whole history up to it, including the validation item.</dd>
+        <dd class="why" style="grid-column:2">Why: leave-one-out is what Mamba4Rec, SASRec and most sequential-recommendation papers report, so it is the fair setting to compare in. The validation item is used only to pick the best epoch. The test item is never seen during training or model selection.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s4">
+      <div class="num">4</div>
+      <div class="stage-head"><div class="eyebrow">Phase A</div><h3>Training batches</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>f2c/data.py · TrainDataset</code></div></dd>
+        <dt>What happens</dt><dd>Each training sequence is cut to its last 50 items and padded on the right with 0s. Inputs are <span class="mono">s₀…s₍ₘ₋₁₎</span> and targets are the same sequence shifted by one (<span class="mono">s₁…sₘ</span>), so <b>every position is a prediction</b>: after item t, predict item t+1. 256 users per batch.</dd>
+        <dd class="why" style="grid-column:2">Why all positions: a user with 10 items gives 9 training examples instead of 1, and F2C needs this anyway because its teacher looks at what comes <i>after</i> each position. Batch 256 (not Mamba4Rec's 2048) because scoring every position against all 12,101 items is memory-heavy on a 4 GB GPU.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s5">
+      <div class="num">5</div>
+      <div class="stage-head"><div class="eyebrow">Phases B–C</div><h3>The model: Mamba4Rec, and F2C on top of it</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>f2c/models/mamba.py</code><code>mamba4rec.py</code><code>f2c.py</code><code>f2c/losses.py</code></div></dd>
+        <dt>Mamba4Rec</dt><dd>Item embedding (64-dim) → one Mamba layer that scans left to right → feed-forward block → a score for every item (dot product with its embedding). Trained with cross-entropy on the next item. This is the <b>baseline</b>.</dd>
+        <dt>F2C-SSM</dt><dd>The same model, plus a second scan during training only:
+          <ul>
+            <li><span class="past">Forward scan</span> reads the past up to position t. Its output f<sub>t</sub> is the <span class="past">student</span>, the thing we deploy.</li>
+            <li><span class="future">Backward scan</span> (same weights, run in reverse) reads the future from t+2 to the end, giving b<sub>t</sub>. It skips t+1 because that is the <span class="tgt">answer</span>.</li>
+            <li>A learned gate fuses f<sub>t</sub> and b<sub>t</sub> into the <span class="future">teacher</span> h<sub>t</sub>.</li>
+          </ul>
+        </dd>
+      </dl>
+      <div class="seqbox">
+        <div class="eyebrow">Example: one user, at position t = 2 (just bought the serum)</div>
+        <div class="scroll">
+          <div class="seq">
+            <div class="lab">sequence</div>
+            <div class="cell c-past">cleanser<small>s₀</small></div>
+            <div class="cell c-past">toner<small>s₁</small></div>
+            <div class="cell c-past">serum<small>s₂ = t</small></div>
+            <div class="cell c-tgt">moisturiser<small>s₃ target</small></div>
+            <div class="cell c-fut">sunscreen<small>s₄</small></div>
+            <div class="cell c-fut">lip balm<small>s₅</small></div>
+            <div class="cell c-fut">mascara<small>s₆</small></div>
+
+            <div class="lab">student</div>
+            <div class="cell c-past">reads</div><div class="cell c-past">reads</div><div class="cell c-past">reads</div>
+            <div class="cell c-off">—</div><div class="cell c-off">—</div><div class="cell c-off">—</div><div class="cell c-off">—</div>
+
+            <div class="lab">teacher</div>
+            <div class="cell c-past">reads</div><div class="cell c-past">reads</div><div class="cell c-past">reads</div>
+            <div class="cell c-off">hidden</div>
+            <div class="cell c-fut">reads</div><div class="cell c-fut">reads</div><div class="cell c-fut">reads</div>
+          </div>
+        </div>
+        <div class="legend">
+          <span><i style="background:var(--past-soft);border-color:var(--past)"></i>past, forward scan</span>
+          <span><i style="background:var(--target-soft);border-color:var(--target)"></i>the item to predict</span>
+          <span><i style="background:var(--future-soft);border-color:var(--future)"></i>future, backward scan</span>
+        </div>
+        <p>Both have to guess "moisturiser". The teacher has a strong hint: someone who later buys sunscreen and lip balm is clearly building a skincare routine. The student cannot see that, so it learns to <i>imitate the teacher's guesses</i> from the past alone.</p>
+      </div>
+      <dl class="rows">
+        <dt>The loss</dt><dd><pre>loss = CE(teacher scores, true next item)                 # teacher learns to predict
+     + 1.0 × KL( softmax(teacher) ‖ softmax(student) )   # student copies teacher
+                 └ teacher side is frozen (stop-gradient) for this term</pre></dd>
+        <dd class="why" style="grid-column:2">Why one shared model instead of two: the teacher and student share all weights, so teaching the teacher also improves the forward scan the student uses. At serving time we drop the backward scan and the gate. The deployed model is exactly Mamba4Rec-sized (846,784 parameters) with the same speed.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s6">
+      <div class="num">6</div>
+      <div class="stage-head"><div class="eyebrow">Phase B</div><h3>Training loop with early stopping</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>f2c/trainer.py · Trainer.fit</code></div></dd>
+        <dt>What happens</dt><dd>Each epoch:
+          <ul>
+            <li>Train on all batches with Adam (learning rate 0.001).</li>
+            <li>Score the <b>validation</b> item for all 22,363 users and compute NDCG@10.</li>
+            <li>If it's the best so far, save <code>best.pt</code>.</li>
+            <li>Stop after 10 epochs with no improvement.</li>
+          </ul>
+          Every epoch also writes <code>last.pt</code> and a line to <code>log.jsonl</code>.</dd>
+        <dd class="why" style="grid-column:2">Why: early stopping on validation is the fair way to decide "how long to train" without peeking at the test set. <code>last.pt</code> is why the suite survived the Windows reboot: it resumed from the last finished epoch.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s7">
+      <div class="num">7</div>
+      <div class="stage-head"><div class="eyebrow">Phase B</div><h3>Test with full ranking</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>Trainer.test</code><code>f2c/metrics.py</code></div></dd>
+        <dt>What happens</dt><dd>Load <code>best.pt</code>, feed each user's history (last 50 items), score <b>all 12,101 items</b>, and find the rank of the true test item. From the ranks we compute:
+          <ul>
+            <li><b>HR@10</b>: is the true item in the top 10?</li>
+            <li><b>NDCG@10</b>: like HR@10, but rank 1 counts more than rank 10.</li>
+            <li><b>MRR@10</b>: the average of 1/rank.</li>
+          </ul>
+          The per-user ranks are saved to <code>test_ranks.npy</code>.</dd>
+        <dd class="why" style="grid-column:2">Why full ranking: older papers rank the true item against only 100 random items, which inflates scores and can even flip which model looks better. Ranking against every item is the honest, current standard. Per-user ranks are needed for the paired significance test in stage 10.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s8">
+      <div class="num">8</div>
+      <div class="stage-head"><div class="eyebrow">Phase E</div><h3>Streaming evaluation</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>scripts/stream_eval.py</code><code>f2c/stream_eval.py</code></div></dd>
+        <dt>What happens</dt><dd>Instead of re-reading the last 50 items, feed the user's <b>entire</b> history one item at a time through Mamba's <code>step()</code>, keeping only a small state vector. Then score the test item as before and compare the two numbers.</dd>
+        <dd class="why" style="grid-column:2">Why: this is how an SSM would actually run in production. When a new click arrives, it updates the state in constant time and never re-reads the history. It also tells us whether history beyond 50 items helps. Transformers can't do this, which is part of the case for SSMs.</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s9">
+      <div class="num">9</div>
+      <div class="stage-head"><div class="eyebrow">Phases D–F</div><h3>7 arms × 3 seeds</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>scripts/run_experiments.py</code><code>configs/experiments.yaml</code></div></dd>
+        <dt>What happens</dt><dd>Stages 3–8 are repeated for every arm below, each with seeds 2026, 2027 and 2028. Results go to <code>runs/beauty/main/&lt;arm&gt;/seed&lt;n&gt;/</code>. Finished runs are skipped and half-finished ones resume.</dd>
+      </dl>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Arm</th><th>What it is</th><th>The question it answers</th><th>Train min / run</th></tr></thead>
+          <tbody>
+            <tr><td><b>mamba4rec</b></td><td>Causal Mamba, plain CE</td><td>The baseline everything is compared to</td><td class="n">6.9</td></tr>
+            <tr class="ours"><td><b>f2c</b></td><td>F2C-SSM, default settings</td><td>Does learning from the future help the causal model?</td><td class="n">19.3</td></tr>
+            <tr><td><b>t8_label_smoothing</b></td><td>Mamba4Rec, label smoothing 0.1</td><td>Is F2C just "softer targets"? Label smoothing also softens targets, but with no future information.</td><td class="n">6.9</td></tr>
+            <tr><td><b>t9_other_user_future</b></td><td>F2C, but the teacher reads a <i>different</i> user's future</td><td>Does the <i>real</i> future matter, or only having a second head and extra regularisation?</td><td class="n">13.6</td></tr>
+            <tr><td><b>fdist</b></td><td>Mamba4Rec plus cosine pull towards future hidden states (FDistRec-style)</td><td>Is our way of using the future better than the closest existing idea?</td><td class="n">7.0</td></tr>
+            <tr><td><b>sasrec</b></td><td>Transformer recommender</td><td>Where do we stand against the most common baseline?</td><td class="n">1.5</td></tr>
+            <tr><td><b>gru4rec</b></td><td>RNN recommender</td><td>The classic older baseline, as a sanity check</td><td class="n">1.8</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <dl class="rows">
+        <dd class="why" style="grid-column:1 / -1">Why 3 seeds: one run can be lucky. The random seed changes initialisation, batch order and dropout, and on Beauty Mamba4Rec's NDCG@10 moves by about 3% between seeds. Three seeds show whether a gain survives that noise. Why the controls (T8, T9): without them, a reviewer can say "any regulariser would have helped".</dd>
+      </dl>
+    </article>
+
+    <article class="stage" id="s10">
+      <div class="num">10</div>
+      <div class="stage-head"><div class="eyebrow">Phase F</div><h3>Analysis and significance</h3></div>
+      <dl class="rows">
+        <dt>What runs</dt><dd><div class="files"><code>scripts/analyze.py</code> → <code>runs/beauty/main/summary.md</code></div></dd>
+        <dt>What happens</dt><dd><ul>
+          <li>Average each metric over the 3 seeds (mean ± sd).</li>
+          <li>For each user, average their NDCG@10 over seeds. Then run a paired t-test of each arm against Mamba4Rec over the 22,363 users.</li>
+          <li>Apply Holm correction, because 6 arms are compared and some would look significant by chance.</li>
+          <li>Check the success rule fixed in the plan before any run: gain ≥ max(2%, 2 × baseline seed CV) <b>and</b> Holm p &lt; 0.05.</li>
+        </ul></dd>
+        <dd class="why" style="grid-column:2">Why paired over users: the same users are tested in every arm, so comparing user-by-user removes the "some users are just easy" noise. Why a pre-set rule: deciding the bar after seeing results is a classic way to fool yourself.</dd>
+      </dl>
+    </article>
+
+  </div>
+</section>
+
+<section>
+  <h2>What came out</h2>
+  <p>Test results, mean over 3 seeds, 22,363 users, full ranking.</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>Arm</th><th>NDCG@10</th><th>HR@10</th><th>vs baseline</th><th>p (Holm)</th></tr></thead>
+      <tbody>
+        <tr class="ours"><td><b>f2c</b></td><td class="n">0.0442 ± 0.0006</td><td class="n">0.0712</td><td><span class="chip up">+5.3%</span></td><td class="n">1.7e-5</td></tr>
+        <tr><td>t8_label_smoothing</td><td class="n">0.0427 ± 0.0008</td><td class="n">0.0688</td><td><span class="chip flat">+1.9%</span></td><td class="n">0.061</td></tr>
+        <tr><td>mamba4rec</td><td class="n">0.0419 ± 0.0014</td><td class="n">0.0680</td><td>baseline</td><td class="n">—</td></tr>
+        <tr><td>fdist</td><td class="n">0.0416 ± 0.0006</td><td class="n">0.0675</td><td><span class="chip flat">−0.7%</span></td><td class="n">0.33</td></tr>
+        <tr><td>t9_other_user_future</td><td class="n">0.0412 ± 0.0003</td><td class="n">0.0669</td><td><span class="chip flat">−1.7%</span></td><td class="n">0.19</td></tr>
+        <tr><td>sasrec</td><td class="n">0.0407 ± 0.0008</td><td class="n">0.0806</td><td><span class="chip flat">−3.0%</span></td><td class="n">0.064</td></tr>
+        <tr><td>gru4rec</td><td class="n">0.0340 ± 0.0008</td><td class="n">0.0600</td><td><span class="chip down">−18.8%</span></td><td class="n">2e-25</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="note">
+    <h3>How to read it</h3>
+    <ul>
+      <li><b>F2C beats the baseline</b> on every seed, on validation and test, with p ≈ 0.00002.</li>
+      <li><b>The real future is what helps:</b> with another user's future (T9), the gain disappears.</li>
+      <li><b>It is more than soft labels:</b> label smoothing (T8) gets less than half the gain, and it's not significant.</li>
+      <li><b>Streaming equals window</b> for every Mamba arm (e.g. 0.0441 vs 0.0442). Beauty histories are too short for old items to matter.</li>
+    </ul>
+  </div>
+  <div class="note warn">
+    <h3>What it does not settle yet</h3>
+    <ul>
+      <li>The pre-set bar was a 6.7% gain (twice the baseline's 3.3% seed variation). We got 5.3%, so by our own rule this is significant but not a pass yet.</li>
+      <li>F2C trained for longer (best epoch 39 vs 23). The <b>T10 control</b>, Mamba4Rec with more patience, checks whether the gain is just extra training.</li>
+      <li>One small dataset only. ML-1M has long histories and is needed for both generality and a meaningful streaming test.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>Source of every number: <span class="mono">F2C-SSM/runs/beauty/main/</span> (summary.md, per-run results.json). Run on 7–8 November 2026, laptop RTX 3050 4 GB, PyTorch 2.14.1, pure-PyTorch Mamba scan. Running log: <span class="mono">F2C-SSM/docs/Experiment_Results.md</span>.</footer>
+
+</div>
