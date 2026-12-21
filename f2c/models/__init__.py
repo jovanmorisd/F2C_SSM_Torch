@@ -23,7 +23,8 @@ def build_model(cfg: dict, n_items: int):
         return F2CSSM(**common, share_backward=f["share_backward"], fusion=f["fusion"],
                       kd_weight=f["kd_weight"], temperature=f["temperature"],
                       student_ce=f["student_ce"], teacher_ce=f["teacher_ce"], kd_type=f["kd_type"],
-                      gate_percentile=f["gate_percentile"], teacher_future=f["teacher_future"])
+                      gate_percentile=f["gate_percentile"], teacher_future=f["teacher_future"],
+                      label_smoothing=m.get("label_smoothing", 0.0))
     if m["name"] == "fdist":
         f = m["fdist"]
         return FutureStateAlign(**common, horizon=f["horizon"], align_weight=f["align_weight"],

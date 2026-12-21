@@ -27,3 +27,23 @@ suites:
       t6_gate: [model.name=f2c, model.f2c.gate_percentile=0.9]
       t7_sum_fusion: [model.name=f2c, model.f2c.fusion=sum]
       kd_cosine: [model.name=f2c, model.f2c.kd_type=cosine]
+
+  regcheck:                                # is F2C more than regularisation? F2C + label smoothing (teacher CE)
+    baseline: f2c_label_smoothing          # comparisons vs main-suite arms: scripts/mechanism_check.py
+    seeds: [2026, 2027, 2028, 2029, 2030]
+    arms:
+      f2c_label_smoothing: [model.name=f2c, model.label_smoothing=0.1]
+
+  ablations_ls:                            # ablations on the locked main method F2C+LS (plan §13), 3 seeds
+    baseline: f2c_label_smoothing
+    seeds: [2026, 2027, 2028]
+    arms:
+      f2c_label_smoothing: [model.name=f2c, model.label_smoothing=0.1]            # copied from regcheck
+      no_label_smoothing: [model.name=f2c]                                         # copied from main/f2c
+      t2_separate_backward: [model.name=f2c, model.label_smoothing=0.1, model.f2c.share_backward=false]
+      t3_student_ce: [model.name=f2c, model.label_smoothing=0.1, model.f2c.student_ce=1.0]
+      t4_tau2: [model.name=f2c, model.label_smoothing=0.1, model.f2c.temperature=2.0]
+      t4_kd0.5: [model.name=f2c, model.label_smoothing=0.1, model.f2c.kd_weight=0.5]
+      t6_gate: [model.name=f2c, model.label_smoothing=0.1, model.f2c.gate_percentile=0.9]
+      t7_sum_fusion: [model.name=f2c, model.label_smoothing=0.1, model.f2c.fusion=sum]
+      kd_cosine: [model.name=f2c, model.label_smoothing=0.1, model.f2c.kd_type=cosine]

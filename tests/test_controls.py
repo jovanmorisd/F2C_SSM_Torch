@@ -44,6 +44,20 @@ def test_label_smoothing_changes_the_training_loss_only():
     assert torch.isclose(oa["ce_student"], ob["ce_student"])          # monitored CE is plain CE
 
 
+def test_f2c_label_smoothing_changes_only_the_teacher_ce():
+    torch.manual_seed(0)
+    a = F2CSSM(**SMALL)
+    torch.manual_seed(0)
+    b = F2CSSM(**SMALL, label_smoothing=0.1)
+    a.eval(), b.eval()
+    la, lb = a.calculate_loss(_batch()), b.calculate_loss(_batch())
+    assert torch.allclose(la["kd"], lb["kd"]) and torch.allclose(la["ce_student"], lb["ce_student"])
+    assert not torch.allclose(la["ce_teacher"], lb["ce_teacher"])
+    cfg = load_config("beauty", ["model.name=f2c", "model.label_smoothing=0.1", "model.d_model=16",
+                                 "model.d_state=8", "model.backend=torch"])
+    assert build_model(cfg, n_items=20).label_smoothing == 0.1
+
+
 def test_other_user_teacher_ignores_this_users_future():
     torch.manual_seed(0)
     m = F2CSSM(**SMALL, teacher_future="other_user").eval()

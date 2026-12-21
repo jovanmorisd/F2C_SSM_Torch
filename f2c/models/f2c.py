@@ -65,8 +65,10 @@ class F2CSSM(Mamba4Rec):
                  d_conv: int = 4, expand: int = 2, dropout: float = 0.2, backend: str = "auto",
                  share_backward: bool = True, fusion: str = "gate", kd_weight: float = 1.0,
                  temperature: float = 1.0, student_ce: float = 0.0, teacher_ce: float = 1.0,
-                 kd_type: str = "kl", gate_percentile: float | None = None, teacher_future: str = "real"):
-        super().__init__(n_items, d_model, n_layers, d_state, d_conv, expand, dropout, backend)
+                 kd_type: str = "kl", gate_percentile: float | None = None, teacher_future: str = "real",
+                 label_smoothing: float = 0.0):
+        # label_smoothing smooths the teacher CE only (the student learns through the teacher): arm F2C+LS
+        super().__init__(n_items, d_model, n_layers, d_state, d_conv, expand, dropout, backend, label_smoothing)
         if kd_type not in ("kl", "cosine") or teacher_future not in ("real", "other_user"):
             raise ValueError(f"bad kd_type '{kd_type}' or teacher_future '{teacher_future}'")
         self.kd_type = kd_type                  # kl: match score distributions; cosine: match summaries
@@ -117,7 +119,7 @@ class F2CSSM(Mamba4Rec):
         tgt = batch["targets"][mask]
         z_s = self.score(f[mask])                       # student scores, every item
         z_t = self.score(h_t[mask])                     # teacher scores, every item
-        l_teacher = cross_entropy(z_t, tgt)
+        l_teacher = cross_entropy(z_t, tgt, self.label_smoothing)
         if self.kd_type == "kl":
             l_kd = distillation_kl(z_t, z_s, self.tau, self.gate_percentile)
         else:                                           # loss-form ablation: align summaries, not scores

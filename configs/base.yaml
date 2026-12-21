@@ -33,7 +33,7 @@ model:
     kd_type: kl                  # kl (match score distributions) | cosine (match summaries; loss-form ablation)
     gate_percentile: null        # PSD per-batch gate, e.g. 0.9 (ablation T6); null = off
     teacher_future: real         # real | other_user (control T9: teacher reads another user's future)
-  label_smoothing: 0.0           # mamba4rec only: control T8 (CE with label smoothing, no teacher)
+  label_smoothing: 0.0           # mamba4rec: control T8 (CE with label smoothing, no teacher); f2c: smooths the teacher CE (arm F2C+LS)
   fdist:                         # used only when name: fdist  (FDistRec objective, experiment M4)
     horizon: 3                   # W future states (not reported by FDistRec) [Proposed]
     align_weight: 0.03           # α (FDistRec)
